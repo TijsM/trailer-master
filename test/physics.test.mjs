@@ -7,10 +7,11 @@ for (const id of Object.keys(TRAILERS)) {
   // reverse, wheel right -> tail swings to the driver's left (gamma < 0), and vice versa
   run(r, { steer: 0.5, throttle: 1, brake: 0, gear: -1 }, 2.5);
   assert(r.gamma < -3 * DEG, id + ' opposite steering');
-  r.reset(0, 0, -Math.PI / 2, 0); run(r, { steer: -0.5, throttle: 1, brake: 0, gear: -1 }, 2);
+  r.reset(0, 0, -Math.PI / 2, 0); for (let i = 0; i < 1200 && r.gamma < r.critGamma * 0.5; i++) r.step(1 / 120, { steer: -0.5, throttle: 1, brake: 0, gear: -1 });
   assert(r.gamma > 3 * DEG);
-  // chasing the trailer opens the fold while reversing
-  const g0 = r.gamma; run(r, { steer: 1, throttle: 1, brake: 0, gear: -1 }, 2.5); assert(r.gamma < g0, id + ' chase');
+  // at full reverse speed, a trailer folded halfway to the point of no return can still be caught by steering towards it
+  let least = r.gamma; for (let i = 0; i < 600 && !r.jack; i++) { r.step(1 / 120, { steer: 1, throttle: 1, brake: 0, gear: -1 }); least = Math.min(least, r.gamma); if (r.gamma < 3 * DEG) break; }
+  assert(least < 3 * DEG, id + ' chase');
   // hold lock in reverse -> jackknife once, stuck in reverse, recovers going forward
   r.reset(0, 0, -Math.PI / 2, 0);
   const ev = run(r, { steer: 1, throttle: 1, brake: 0, gear: -1 }, 25);

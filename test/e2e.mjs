@@ -19,7 +19,7 @@ function poses(id) {
 
 async function levels([k, n] = [0, 1]) {
   const bad = [];
-  const p = await open(await ctx());
+  const p = await open(await ctx()); await p.evaluate(() => { __tm.store.set.spring = false; });   // the replay sets the wheel itself
   for (const id of await p.evaluate(() => __tm.LEVELS.map((l) => l.id)).then((a) => a.filter((_, i) => i % n === k))) {
     // First with corrections. Where full lock leaves nothing to correct with, repeat the solver's inputs exactly.
     let r; for (const watch of [true, false]) { r = await p.evaluate(async ([id, path, ref, watch]) => {
@@ -32,7 +32,7 @@ async function levels([k, n] = [0, 1]) {
         const y = -(b[0] - a[0]) * Math.sin(p[3]) + (b[1] - a[1]) * Math.cos(p[3]), e = wr(g.rig.ph - p[3]), want = wr(p[2] - p[3]) + len * 0.5 * (e - cl(0.4 * y, 0.2)); return cl(s + 2.5 * (wr(g.rig.th - g.rig.ph) - want), 1); };
       let carry = 0, dirWas = 0; for (const [d, s, l0] of legs) { const run = l0 - carry * d * dirWas;
         input.gear = d; input.steer = s; while (Math.abs(g.rig.steer - s) > 1e-4 && guard++ < 9e4) { input.steer = s; input.touchGo = 0; tick(); }
-        const t0 = g.rig.travelled; for (;;) { const left = run - (g.rig.travelled - t0); if (left <= 0.004 || guard++ > 9e4 || g.done || g.hits) break; input.steer = steerFor(d, s); input.touchGo = Math.abs(g.rig.speed) ** 2 / 2.6 < left - 0.03 ? 0.35 : 0.07; tick(); }
+        const t0 = g.rig.travelled; for (;;) { const left = run - (g.rig.travelled - t0); if (left <= 0.004 || guard++ > 9e4 || g.done || g.hits) break; input.steer = steerFor(d, s); input.touchGo = Math.abs(g.rig.speed) ** 2 / 2.6 < left - 0.03 ? 0.22 : 0.045; tick(); }
         input.touchGo = 0; while (Math.abs(g.rig.speed) > 0.001) tick(); carry = g.rig.travelled - t0 - run; dirWas = d;
       }
       for (let i = 0; i < 100 && !g.done; i++) tick();
@@ -67,12 +67,12 @@ async function lesson() {
   assert((await G()).steer > 0.3, 'bottom-hand-left turns the wheel right');
   await touch('touchStart', [th(170 * Math.PI / 180), go]); const s2 = await until((s) => s.wait); assert(s2.gam < 0); await touch('touchEnd', []); await next(2);
   // 3 onwards on the keyboard
-  await p.keyboard.down('ArrowLeft'); await p.waitForTimeout(450); await p.keyboard.up('ArrowLeft'); await p.keyboard.down('ArrowDown'); await until((s) => s.wait); await p.keyboard.up('ArrowDown'); await next(3);
-  await p.keyboard.down('ArrowRight'); await p.waitForTimeout(800); await p.keyboard.up('ArrowRight'); await p.keyboard.down('ArrowDown'); await until((s) => s.wait); await p.keyboard.up('ArrowDown'); await next(4);
+  await p.keyboard.down('ArrowLeft'); await p.keyboard.down('ArrowDown'); await until((s) => s.wait); await p.keyboard.up('ArrowDown'); await p.keyboard.up('ArrowLeft'); const back = Date.now(); await until((s) => s.steer === 0, 2000); console.log('wheel back at centre after', Date.now() - back, 'ms'); await next(3);
+  await p.keyboard.down('ArrowRight'); await p.waitForTimeout(500); await p.keyboard.down('ArrowDown'); await until((s) => s.wait); await p.keyboard.up('ArrowDown'); await p.keyboard.up('ArrowRight'); await next(4);
   await p.keyboard.down('ArrowRight'); await p.keyboard.down('ArrowDown'); await until((s) => s.wait, 40000); await p.keyboard.up('ArrowDown'); await p.keyboard.up('ArrowRight'); await next(5);
-  await p.tap('#centre'); await p.keyboard.down('ArrowUp'); await until((s) => s.wait); await p.keyboard.up('ArrowUp'); await next(6);
+  await p.keyboard.down('ArrowUp'); await until((s) => s.wait); await p.keyboard.up('ArrowUp'); await next(6);
   // 7: a simple driver that aims the trailer at the bay: chase angle, corrected live
-  await p.evaluate(() => { const { g, input } = __tm; window.__drv = setInterval(() => {
+  await p.evaluate(() => { const { g, input } = __tm; __tm.store.set.spring = false; window.__drv = setInterval(() => {
     const t = g.rig.shapes().trailer, b = g.bay; if (g.lesson.wait) { input.touchGo = 0; return clearInterval(window.__drv); }
     const e = t.x - b.x, ph = g.rig.ph + Math.PI / 2, want = Math.max(-0.35, Math.min(0.35, e * 0.28)) ; const gam = Math.max(-0.4, Math.min(0.4, -(want - ph) * 1.6));
     input.steer = Math.max(-1, Math.min(1, (g.rig.gamma - gam) * 3 + gam * 0.9)); input.touchGo = b.z - t.z > 0.15 ? 0.6 : 0; }, 16); });
@@ -89,8 +89,8 @@ async function offline() {
 async function crash() {
   const p = await open(await ctx());
   const r = await p.evaluate(async () => {
-    const T = __tm, { g, input } = T, run = (s, gear, go, n) => { for (let i = 0; i < n; i++) { input.steer = s; input.gear = gear; input.touchGo = go; T.simulate(1 / 60); } };
-    await T.play(T.LEVELS.find((l) => l.id === 'twitchy')); g.rig.x += 1.2; run(0, -1, 1, 420); const cone = { hits: g.hits, down: g.cones.filter((c) => c.down).length };
+    const T = __tm, { g, input } = T; T.store.set.spring = false; const run = (s, gear, go, n) => { for (let i = 0; i < n; i++) { input.steer = s; input.gear = gear; input.touchGo = go; T.simulate(1 / 60); } };
+    await T.play(T.LEVELS.find((l) => l.id === 'twitchy')); g.rig.x += 1.2; run(0, -1, 0.62, 420); const cone = { hits: g.hits, down: g.cones.filter((c) => c.down).length };
     await T.play(T.LEVELS[0]); run(0, -1, 1, 60); run(0, 1, 1, 900); const wall = { hits: g.hits, v: g.rig.speed }; const z = g.rig.z; run(0, -1, 1, 120); wall.freed = g.rig.z - z;
     await T.play(T.LEVELS[0]); run(1, -1, 1, 900); const jack = { jacks: g.jacks, msg: document.querySelector('#coach-t').textContent }; run(0, 1, 1, 260); jack.cleared = !g.rig.jack;
     return { cone, wall, jack };

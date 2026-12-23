@@ -9,7 +9,7 @@ const MODES = ['angled', 'pov', 'top', 'map'];
 
 // ---- saved state --------------------------------------------------------------------------------
 const store = Object.assign({ best: {}, tut: false }, read());
-store.set = Object.assign({ sound: true, rich: true, gauge: true, centring: false, unlock: false }, store.set);
+store.set = Object.assign({ sound: true, rich: true, gauge: true, spring: true, unlock: false }, store.set);
 function read() { try { return JSON.parse(localStorage.getItem('trailer-master')) || {}; } catch { return {}; } }
 function save() { try { localStorage.setItem('trailer-master', JSON.stringify(store)); } catch { /* private mode */ } }
 
@@ -116,7 +116,7 @@ const STEPS = [
   { text: 'Now send it the other way. Turn left and reverse until the trailer swings right.', gear: -1, turn: 'l', done: (r) => r.gamma > 15 * DEG, bad: (r) => r.gamma < -12 * DEG, ok: 'The trick: hold the wheel at the bottom. Your hand now moves the way the trailer goes.' },
   { text: 'It is folded to the right. Steer right, towards the trailer, and reverse until it is straight.', gear: -1, gamma: 26, turn: 'r', done: (r) => Math.abs(r.gamma) < 3.5 * DEG && r.travelled > 0.8, bad: (r) => r.gamma > 45 * DEG, ok: 'That is the whole skill: start a turn, then chase the trailer to stop it folding.' },
   { text: 'Break it on purpose. Full lock, either way, and keep reversing until it stops.', gear: -1, done: (r) => r.jack, ok: 'Jackknifed. The car is pushing against its own trailer. Reverse will not fix this.' },
-  { keep: true, text: 'Forward is the only way out. Shift to D, centre the wheel, and pull ahead until it is straight.', gear: -1, hl: ['g-d', 'centre'], done: (r) => !r.jack && Math.abs(r.gamma) < 9 * DEG, ok: 'Recovered. Pulling forward resets any mess, and it never costs you points.' },
+  { keep: true, text: 'Forward is the only way out. Shift to D, straighten the wheel, and pull ahead until it is straight.', gear: -1, hl: ['g-d', 'centre'], done: (r) => !r.jack && Math.abs(r.gamma) < 9 * DEG, ok: 'Recovered. Pulling forward resets any mess, and it never costs you points.' },
   { text: 'Put it together. Reverse into the blue bay with small corrections. The blue path shows where you are heading.', gear: -1, bay: { x: -1.6, z: 15.5, a: -90, l: 5.4, w: 3.8 }, park: true, ok: 'Parked. You are ready for the real jobs.' },
 ];
 function lessonStep(i) {
@@ -188,10 +188,10 @@ function simulate(dt) {
   const r = g.rig, frozen = g.done && !g.level.free || g.lesson?.wait || g.peek > 0;
   keySteer(dt, frozen);
   if (g.peek > 0) { g.peek -= dt; if (g.peek <= 0) { view.setMode('pov'); body.classList.remove('peeking'); $('#peek').classList.remove('show'); } }
-  // Rolling forward, castor pulls the wheel back to centre. In reverse it stays where you leave it.
+  // Let go and the wheel springs back to centre. With that turned off, only rolling forward straightens it.
   if (!wheel.held && !steerKey()) {
-    const k = store.set.centring ? 2.6 : r.speed > 0.4 ? Math.min(1, r.speed / 3) * 1.1 : 0;
-    if (k) input.steer = Math.abs(input.steer) < 0.004 ? 0 : input.steer * Math.exp(-k * dt);
+    const k = store.set.spring ? 4 : r.speed > 0.4 ? Math.min(1, r.speed / 3) * 1.1 : 0;
+    if (k) { const s = Math.abs(input.steer) * Math.exp(-k * dt) - (store.set.spring ? 0.35 * dt : 0); input.steer = s < 0.004 ? 0 : Math.sign(input.steer) * s; }
   }
   const kGo = input.keys.has('go') ? 1 : 0;
   const ctl = frozen ? { steer: input.steer, throttle: 0, brake: 1, gear: input.gear }
@@ -238,7 +238,7 @@ function frame(now) {
 function hud() {
   $('#time').textContent = clock(g.time);
   $('#wheel').style.transform = `rotate(${input.steer * LOCK}deg)`; input.steerShown = g.rig.steer;
-  $('#centre').classList.toggle('show', Math.abs(input.steer) > 0.03);
+  $('#centre').classList.toggle('show', !store.set.spring && Math.abs(input.steer) > 0.03);
   $('#fill').style.height = input.throttle * 100 + '%'; $('#brake').classList.toggle('on', input.brake > 0 && !g.done && !g.lesson?.wait);
   $('#needle').setAttribute('transform', `rotate(${-g.rig.gamma / DEG})`);
   $('#b-guide').classList.toggle('on', g.guide);
@@ -272,7 +272,7 @@ const wheel = { held: false, id: -1, a: 0 };
 }
 function pedal(el, set) {
   let id = -1;
-  const val = (e) => { const b = el.getBoundingClientRect(); return clamp(1.12 - (e.clientY - b.top) / b.height * 0.85, 0.3, 1); };
+  const val = (e) => { const b = el.getBoundingClientRect(); return clamp(1.15 - (e.clientY - b.top) / b.height, 0.18, 1); };
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); set(val(e)); });
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(val(e)); });
   const up = (e) => { if (e.pointerId === id) { id = -1; set(0); } };
@@ -330,7 +330,7 @@ document.querySelectorAll('[data-home]').forEach((b) => b.addEventListener('clic
 function pauseInfo() { $('#p-name').textContent = g.level.name; $('#p-brief').textContent = g.lesson ? g.lesson.s.text : g.level.free ? 'Keys: arrows drive and steer, Space brakes, X centres the wheel, G path, C camera.' : `${g.level.brief} ${g.level.tip}`; }
 new MutationObserver(() => { if (g.screen === 'pause') pauseInfo(); }).observe(body, { attributes: true, attributeFilter: ['data-screen'] });
 
-const OPTS = [['rich', 'Detailed graphics', 'Turn off if your phone runs hot'], ['sound', 'Sound', 'Engine, reverse beeper, impacts'], ['gauge', 'Hitch angle gauge', 'Shows how far the trailer is folded'], ['centring', 'Self-centring wheel', 'Let go and it returns to straight'], ['unlock', 'Unlock all levels', 'Skip ahead whenever you like']];
+const OPTS = [['rich', 'Detailed graphics', 'Turn off if your phone runs hot'], ['sound', 'Sound', 'Engine, reverse beeper, impacts'], ['gauge', 'Hitch angle gauge', 'Shows how far the trailer is folded'], ['spring', 'Self-centring wheel', 'Turn off to keep the wheel where you leave it'], ['unlock', 'Unlock all levels', 'Skip ahead whenever you like']];
 function openSettings(from) { backTo = from; drawOpts(); show('set'); }
 function closeSettings() { show(backTo); }
 function drawOpts() {

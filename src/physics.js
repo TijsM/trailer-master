@@ -90,7 +90,7 @@ export function corners(o) {
   return out;
 }
 
-const MAX_FWD = 3.4, MAX_REV = 1.75;
+const MAX_FWD = 3.4, MAX_REV = 2.8;
 
 export class Rig {
   constructor(trailerId, x = 0, z = 0, heading = -Math.PI / 2, gamma = 0) {
@@ -167,7 +167,7 @@ export class Rig {
   // Returns an event object: { jackknife, hit }.
   step(dt, input, blocked) {
     const ev = {};
-    const rate = 1.9 * dt;
+    const rate = 3 * dt;
     this.steer += clamp(input.steer - this.steer, -rate, rate);
 
     // longitudinal: soft automatic gearbox feel, engine braking, brake
@@ -180,7 +180,7 @@ export class Rig {
       else {
         const want = input.gear * vmax * input.throttle;
         sp = Math.abs(want) > Math.abs(sp)
-          ? toward(sp, want, (input.gear > 0 ? 1.5 : 1.15) * (1.15 - Math.abs(sp) / vmax) * dt)
+          ? toward(sp, want, (input.gear > 0 ? 1.5 : 2) * (1.15 - Math.abs(sp) / vmax) * dt)
           : toward(sp, want, 1.6 * dt);
       }
     } else sp = toward(sp, 0, (1.3 + Math.abs(sp) * 0.5) * dt);
