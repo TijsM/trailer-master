@@ -20,7 +20,7 @@ const g = {
   level: null, rig: null, solids: [], cones: [], bay: null, screen: 'loading',
   time: 0, started: false, hits: 0, jacks: 0, hold: 0, done: false, guide: true, mode: 'top', peek: 0, msgT: 0, lesson: null,
 };
-const input = { steer: 0, throttle: 0, brake: 0, gear: 1, keys: new Set(), touchGo: 0, touchBrake: 0 };
+const input = { steer: 0, throttle: 0, brake: 0, gear: 1, keys: new Set(), touchGo: 0 };
 
 // ---- screens ------------------------------------------------------------------------------------
 let backTo = 'home';
@@ -102,7 +102,7 @@ function coach(dt) {
   const r = g.rig, a = r.gamma, ab = Math.abs(a), back = r.speed < -0.05;
   if (g.msgT > 0) { g.msgT -= dt; if (g.msgT <= 0) say(''); }
   if (g.lesson) return;
-  if (r.jack) return say('Jackknifed. Shift to D and pull forward to open the fold.', 'bad', 0.4);
+  if (r.jack) return say('Jackknifed. Slide the lever up to pull forward and open the fold.', 'bad', 0.4);
   if (back && ab > r.critGamma * 0.96) return say('Too tight to save in reverse. Stop and pull forward.', 'bad', 0.7);
   const fix = Math.sign(a);
   if (back && ab > r.critGamma * 0.62 && r.steer * fix < 0.35) return say(`Fold is tightening. Steer ${fix > 0 ? 'right' : 'left'}, towards the trailer.`, 'warn', 0.8);
@@ -111,12 +111,12 @@ function coach(dt) {
 // ---- the driving lesson ---------------------------------------------------------------------------
 const START = [0, 0, -Math.PI / 2];
 const STEPS = [
-  { text: 'Press and hold Go. Forwards, the trailer simply follows.', gear: 1, hl: ['go'], done: (r) => r.travelled > 5, ok: 'Easy. Now the interesting direction.' },
-  { text: 'Shift to R, turn the wheel right, and reverse. Watch which way the trailer goes.', gear: 1, hl: ['g-r'], turn: 'r', done: (r) => r.gamma < -15 * DEG, bad: (r) => r.gamma > 12 * DEG, ok: 'You steered right. The trailer went left. In reverse, it is always opposite.' },
+  { text: 'Slide the lever up and hold it. Let go to stop. Forwards, the trailer simply follows.', gear: 1, hl: ['lv-f'], done: (r) => r.travelled > 5, ok: 'Easy. Now the interesting direction.' },
+  { text: 'Turn the wheel right, then slide the lever down to reverse. Watch which way the trailer goes.', gear: 1, hl: ['lv-r'], turn: 'r', done: (r) => r.gamma < -15 * DEG, bad: (r) => r.gamma > 12 * DEG, ok: 'You steered right. The trailer went left. In reverse, it is always opposite.' },
   { text: 'Now send it the other way. Turn left and reverse until the trailer swings right.', gear: -1, turn: 'l', done: (r) => r.gamma > 15 * DEG, bad: (r) => r.gamma < -12 * DEG, ok: 'The trick: hold the wheel at the bottom. Your hand now moves the way the trailer goes.' },
   { text: 'It is folded to the right. Steer right, towards the trailer, and reverse until it is straight.', gear: -1, gamma: 26, turn: 'r', done: (r) => Math.abs(r.gamma) < 3.5 * DEG && r.travelled > 0.8, bad: (r) => r.gamma > 45 * DEG, ok: 'That is the whole skill: start a turn, then chase the trailer to stop it folding.' },
   { text: 'Break it on purpose. Full lock, either way, and keep reversing until it stops.', gear: -1, done: (r) => r.jack, ok: 'Jackknifed. The car is pushing against its own trailer. Reverse will not fix this.' },
-  { keep: true, text: 'Forward is the only way out. Shift to D, straighten the wheel, and pull ahead until it is straight.', gear: -1, hl: ['g-d', 'centre'], done: (r) => !r.jack && Math.abs(r.gamma) < 9 * DEG, ok: 'Recovered. Pulling forward resets any mess, and it never costs you points.' },
+  { keep: true, text: 'Forward is the only way out. Let the wheel straighten and slide the lever up until the trailer is straight.', gear: -1, hl: ['lv-f'], done: (r) => !r.jack && Math.abs(r.gamma) < 9 * DEG, ok: 'Recovered. Pulling forward resets any mess, and it never costs you points.' },
   { text: 'Put it together. Reverse into the blue bay with small corrections. The blue path shows where you are heading.', gear: -1, bay: { x: -1.6, z: 15.5, a: -90, l: 5.4, w: 3.8 }, park: true, ok: 'Parked. You are ready for the real jobs.' },
 ];
 function lessonStep(i) {
@@ -133,7 +133,7 @@ function hints(s) {
 }
 function lessonTick() {
   const l = g.lesson, r = g.rig; if (l.wait) return;
-  if (l.s.hl?.includes('g-r') && input.gear < 0) $('#g-r').classList.remove('hl');
+  if (l.s.hl?.includes('lv-r') && input.gear < 0) $('#lv-r').classList.remove('hl');
   if (l.s.done?.(r)) return lessonDone();
   if (l.s.bad?.(r) || (r.jack && l.i !== 4 && l.i !== 5)) {
     l.wait = true; releaseAll(); say(l.i === 6 ? 'It folded. Have another go, with smaller turns of the wheel.' : 'Other way! Follow the arrow on the steering wheel.', 'warn', 0, true); l.retry = true; hints(null);
@@ -193,9 +193,9 @@ function simulate(dt) {
     const k = store.set.spring ? 4 : r.speed > 0.4 ? Math.min(1, r.speed / 3) * 1.1 : 0;
     if (k) { const s = Math.abs(input.steer) * Math.exp(-k * dt) - (store.set.spring ? 0.35 * dt : 0); input.steer = s < 0.004 ? 0 : Math.sign(input.steer) * s; }
   }
-  const kGo = input.keys.has('go') ? 1 : 0;
+  const go = Math.max(input.touchGo, input.keys.has('go') ? 0.85 : 0);
   const ctl = frozen ? { steer: input.steer, throttle: 0, brake: 1, gear: input.gear }
-    : { steer: input.steer, throttle: Math.max(input.touchGo, kGo * 0.85), brake: Math.max(input.touchBrake, input.keys.has('brake') ? 1 : 0), gear: input.gear };
+    : { steer: input.steer, throttle: go, brake: input.keys.has('brake') ? 1 : go ? 0 : 0.6, gear: input.gear };
   input.throttle = ctl.throttle; input.brake = ctl.brake;
   acc = Math.min(acc + dt, 0.1);
   while (acc >= H) {
@@ -239,7 +239,8 @@ function hud() {
   $('#time').textContent = clock(g.time);
   $('#wheel').style.transform = `rotate(${input.steer * LOCK}deg)`; input.steerShown = g.rig.steer;
   $('#centre').classList.toggle('show', !store.set.spring && Math.abs(input.steer) > 0.03);
-  $('#fill').style.height = input.throttle * 100 + '%'; $('#brake').classList.toggle('on', input.brake > 0 && !g.done && !g.lesson?.wait);
+  const lv = $('#lever'), v = lever.id >= 0 ? lever.v : input.throttle * input.gear; lv.style.setProperty('--v', v.toFixed(3)); lv.setAttribute('aria-valuenow', Math.round(v * 100));
+  lv.classList.toggle('held', lever.id >= 0); lv.classList.toggle('fwd', input.throttle > 0 && input.gear > 0); lv.classList.toggle('back', input.throttle > 0 && input.gear < 0);
   $('#needle').setAttribute('transform', `rotate(${-g.rig.gamma / DEG})`);
   $('#b-guide').classList.toggle('on', g.guide);
 }
@@ -253,8 +254,8 @@ function drawGauge() {
 }
 
 // ---- controls ---------------------------------------------------------------------------------------
-function setGear(n) { input.gear = n; $('#g-d').classList.toggle('on', n > 0); $('#g-r').classList.toggle('on', n < 0); body.classList.toggle('rev', n < 0); $('#go span').textContent = n < 0 ? 'Back' : 'Go'; }
-function releaseAll() { input.touchGo = input.touchBrake = 0; input.keys.clear(); wheel.held = false; }
+function setGear(n) { input.gear = n; body.classList.toggle('rev', n < 0); }
+function releaseAll() { input.touchGo = 0; input.keys.clear(); wheel.held = false; lever.id = -1; lever.v = 0; }
 
 // Grab the wheel anywhere and turn it round its hub, exactly like a real one.
 const wheel = { held: false, id: -1, a: 0 };
@@ -270,17 +271,21 @@ const wheel = { held: false, id: -1, a: 0 };
   const up = (e) => { if (e.pointerId === wheel.id) { wheel.held = false; wheel.id = -1; } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
-function pedal(el, set) {
-  let id = -1;
-  const val = (e) => { const b = el.getBoundingClientRect(); return clamp(1.15 - (e.clientY - b.top) / b.height, 0.18, 1); };
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); set(val(e)); });
-  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(val(e)); });
-  const up = (e) => { if (e.pointerId === id) { id = -1; set(0); } };
+// One lever for everything: up is forward, down is reverse, further is faster. Centre, or letting go, stops the car.
+const lever = { id: -1, v: 0 }, DEAD = 0.16;
+{
+  const el = $('#lever');
+  const put = (e) => {
+    const b = el.getBoundingClientRect(), v = clamp((b.top + b.height / 2 - e.clientY) / (b.height / 2 - 28), -1, 1), a = Math.abs(v), was = input.touchGo > 0;
+    lever.v = v; input.touchGo = a < DEAD ? 0 : 0.18 + 0.82 * (a - DEAD) / (1 - DEAD);
+    if (input.touchGo && input.gear !== Math.sign(v)) setGear(Math.sign(v));
+    if (was !== input.touchGo > 0) navigator.vibrate?.(8);
+  };
+  el.addEventListener('pointerdown', (e) => { if (lever.id >= 0) return; e.preventDefault(); lever.id = e.pointerId; el.setPointerCapture(e.pointerId); put(e); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === lever.id) put(e); });
+  const up = (e) => { if (e.pointerId === lever.id) { lever.id = -1; lever.v = input.touchGo = 0; } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
-pedal($('#go'), (v) => { input.touchGo = v; });
-pedal($('#brake'), (v) => { input.touchBrake = v && 1; });
-document.querySelectorAll('#gears button').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); setGear(+b.dataset.g); sound.click(); }));
 $('#centre').addEventListener('click', () => { input.steer = 0; });
 
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'brake' };

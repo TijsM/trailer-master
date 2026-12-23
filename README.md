@@ -17,8 +17,8 @@ upload `dist/` to any static HTTPS host: browsers only allow service workers ove
 | | Touch | Keyboard |
 |---|---|---|
 | Steer | Turn the wheel, let go and it returns to centre | Left/Right or A/D, X centres |
-| Drive | D or R, then hold the pedal (higher is faster) | Up/W forward, Down/S reverse |
-| Brake | Brake pedal | Space |
+| Drive | One lever: up is forward, down is reverse, further is faster | Up/W forward, Down/S reverse |
+| Stop | Centre the lever, or let go | Let go. Space brakes harder |
 | Predicted path, camera / get out and look | Top bar | G, C |
 | Restart, pause | Top bar | R, Esc |
 

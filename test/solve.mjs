@@ -11,7 +11,7 @@ for (const [ix, L] of [...LEVELS, YARD].entries()) {
   if (ix % N !== K) continue;
   if (only && L.id !== only) continue;
   const rig = new Rig(L.trailer, ...startOf(L)), bay = bayOf(L.bay);
-  const obs = [...solids(L), ...cones(L)];
+  const obs = [...solids(L), ...cones(L)].map((o) => ({ ...o, hl: o.hl + 0.04, hw: o.hw + 0.04, r: o.r + 0.06 }));   // keep 4 cm clear
   const free = (q) => { const s = rig.shapes(q.x, q.z, q.th, q.ph); return !obs.some(o => overlap(o, s.car) || overlap(o, s.trailer)); };
   const key = (q) => ((Math.round(q.x / 0.35) + 200) * 512 + Math.round(q.z / 0.35) + 200) * 4096 + ((Math.round(wrap(q.th) / 0.1) + 32) * 64) + Math.round(wrap(q.ph) / 0.1) + 32;
   const h = (q) => { const s = rig.shapes(q.x, q.z, q.th, q.ph).trailer; return Math.hypot(s.x - bay.x, s.z - bay.z) + 4 * Math.abs(wrap(q.ph - bay.a)) + 1 * Math.abs(wrap(q.th - q.ph)); };

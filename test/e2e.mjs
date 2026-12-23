@@ -22,14 +22,14 @@ async function levels([k, n] = [0, 1]) {
   const p = await open(await ctx()); await p.evaluate(() => { __tm.store.set.spring = false; });   // the replay sets the wheel itself
   for (const id of await p.evaluate(() => __tm.LEVELS.map((l) => l.id)).then((a) => a.filter((_, i) => i % n === k))) {
     // First with corrections. Where full lock leaves nothing to correct with, repeat the solver's inputs exactly.
-    let r; for (const watch of [true, false]) { r = await p.evaluate(async ([id, path, ref, watch]) => {
+    let r; for (const watch of [2.5, 1, 0.4, 0]) { r = await p.evaluate(async ([id, path, ref, watch]) => {
       const T = __tm, L = T.LEVELS.find((l) => l.id === id); await T.play(L);
       const { g, input } = T, dt = 1 / 60, tick = () => T.simulate(dt); let guard = 0;
       const legs = []; for (const [d, s] of path) { const e = legs.at(-1); if (e && e[0] === d && e[1] === s) e[2] += 0.6; else legs.push([d, s, 0.6]); }
       const wr = (a) => Math.atan2(Math.sin(a), Math.cos(a)), cl = (v, m) => Math.max(-m, Math.min(m, v)), len = g.rig.t.len, hk = g.rig.v.hitch, base = g.rig.travelled;
       const axle = (x, z, th, ph) => [x - hk * Math.cos(th) - len * Math.cos(ph), z - hk * Math.sin(th) - len * Math.sin(ph)];
       const steerFor = (d, s) => { if (d > 0 || !watch) return s; const f = Math.min(ref.length - 1.001, (g.rig.travelled - base) / 0.2), i = Math.floor(f), t = f - i, p = ref[i].map((v, k) => v + (k < 2 ? ref[i + 1][k] - v : wr(ref[i + 1][k] - v)) * t), a = axle(...p), b = axle(g.rig.x, g.rig.z, g.rig.th, g.rig.ph);
-        const y = -(b[0] - a[0]) * Math.sin(p[3]) + (b[1] - a[1]) * Math.cos(p[3]), e = wr(g.rig.ph - p[3]), want = wr(p[2] - p[3]) + len * 0.5 * (e - cl(0.4 * y, 0.2)); return cl(s + 2.5 * (wr(g.rig.th - g.rig.ph) - want), 1); };
+        const y = -(b[0] - a[0]) * Math.sin(p[3]) + (b[1] - a[1]) * Math.cos(p[3]), e = wr(g.rig.ph - p[3]), want = wr(p[2] - p[3]) + len * 0.5 * (e - cl(0.4 * y, 0.2)); return cl(s + watch * (wr(g.rig.th - g.rig.ph) - want), 1); };
       let carry = 0, dirWas = 0; for (const [d, s, l0] of legs) { const run = l0 - carry * d * dirWas;
         input.gear = d; input.steer = s; while (Math.abs(g.rig.steer - s) > 1e-4 && guard++ < 9e4) { input.steer = s; input.touchGo = 0; tick(); }
         const t0 = g.rig.travelled; for (;;) { const left = run - (g.rig.travelled - t0); if (left <= 0.004 || guard++ > 9e4 || g.done || g.hits) break; input.steer = steerFor(d, s); input.touchGo = Math.abs(g.rig.speed) ** 2 / 2.6 < left - 0.03 ? 0.22 : 0.045; tick(); }
@@ -58,16 +58,21 @@ async function lesson() {
   const next = async (n) => { const s = await until((s) => s.wait); console.log('step', s.i, '->', s.coach); if (out) await p.screenshot({ path: `${out}/lesson${s.i}.png` }); await p.tap('#coach-ok'); if (n !== undefined) await until((s) => s.i === n && !s.wait); };
   const cdp = await p.context().newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
   const c = async (sel, fy = 0.5) => { const r = await p.locator(sel).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height * fy, w: r.width }; };
-  const go = { ...await c('#go', 0.2), id: 2 }, w = await c('#steer');
+  const go = { ...await c('#lever', 0.12), id: 2 }, back = { ...await c('#lever', 0.88), id: 2 }, mid = { ...await c('#lever', 0.5), id: 2 }, w = await c('#steer');
   // 1: hold the pedal by touch
+  const sp = async (ok, what) => { let v; for (const t = Date.now(); Date.now() - t < 8000;) { v = await p.evaluate(() => __tm.g.rig.speed); if (ok(v)) return; await p.waitForTimeout(40); } throw new Error(what + ', speed ' + v); };
+  await touch('touchStart', [go]); await sp((v) => v > 0.3, 'lever up drives forward');
+  await touch('touchMove', [mid]); await sp((v) => v === 0, 'lever centred stands still');
+  await touch('touchMove', [back]); await sp((v) => v < -0.3, 'lever down reverses');
+  await touch('touchEnd', []); await sp((v) => v === 0, 'letting go stops'); console.log('lever ok');
   await touch('touchStart', [go]); await until((s) => s.wait); await touch('touchEnd', []); await next(1);
   // 2: real multi-touch. Thumb at the BOTTOM of the wheel moves left -> wheel turns right -> trailer goes left
-  await p.tap('#g-r'); const th = (a) => ({ x: w.x + Math.cos(a) * w.w * 0.4, y: w.y + Math.sin(a) * w.w * 0.4, id: 1 });
+  const th = (a) => ({ x: w.x + Math.cos(a) * w.w * 0.4, y: w.y + Math.sin(a) * w.w * 0.4, id: 1 });
   await touch('touchStart', [th(Math.PI / 2)]); for (let a = 90; a <= 170; a += 5) { await touch('touchMove', [th(a * Math.PI / 180)]); }
   assert((await G()).steer > 0.3, 'bottom-hand-left turns the wheel right');
-  await touch('touchStart', [th(170 * Math.PI / 180), go]); const s2 = await until((s) => s.wait); assert(s2.gam < 0); await touch('touchEnd', []); await next(2);
+  await touch('touchStart', [th(170 * Math.PI / 180), back]); const s2 = await until((s) => s.wait); assert(s2.gam < 0); await touch('touchEnd', []); await next(2);
   // 3 onwards on the keyboard
-  await p.keyboard.down('ArrowLeft'); await p.keyboard.down('ArrowDown'); await until((s) => s.wait); await p.keyboard.up('ArrowDown'); await p.keyboard.up('ArrowLeft'); const back = Date.now(); await until((s) => s.steer === 0, 2000); console.log('wheel back at centre after', Date.now() - back, 'ms'); await next(3);
+  await p.keyboard.down('ArrowLeft'); await p.keyboard.down('ArrowDown'); await until((s) => s.wait); await p.keyboard.up('ArrowDown'); await p.keyboard.up('ArrowLeft'); const t1 = Date.now(); await until((s) => s.steer === 0, 2000); console.log('wheel back at centre after', Date.now() - t1, 'ms'); await next(3);
   await p.keyboard.down('ArrowRight'); await p.waitForTimeout(500); await p.keyboard.down('ArrowDown'); await until((s) => s.wait); await p.keyboard.up('ArrowDown'); await p.keyboard.up('ArrowRight'); await next(4);
   await p.keyboard.down('ArrowRight'); await p.keyboard.down('ArrowDown'); await until((s) => s.wait, 40000); await p.keyboard.up('ArrowDown'); await p.keyboard.up('ArrowRight'); await next(5);
   await p.keyboard.down('ArrowUp'); await until((s) => s.wait); await p.keyboard.up('ArrowUp'); await next(6);

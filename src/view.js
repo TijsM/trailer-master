@@ -29,7 +29,7 @@ export class View {
     this.buildBay(); this.buildGuide(); this.buildMirrors();
     this.mode = 'top'; this.shake = 0; this.glance = 0; this.glanceTo = 0; this.frame = 0; this.orbit = 0.7;
     this.focus = new V3(); this.dist = 30; this.pitch = 1; this.fov = 30; this.yaw = 0; this.dragYaw = 0; this.dragPitch = 0; this.rich = true; this.snap = true; this.bob = 0;
-    this.insets = { l: 0.2, r: 0.2, t: 0.03, b: 0.03 };
+    this.insets = { l: 0.2, r: 0.16, t: 0.03, b: 0.03 };
     this.slow = 0; this.avg = 16;
     this.resize(); addEventListener('resize', () => this.resize());
   }

@@ -64,10 +64,10 @@
   </div>
   <button id="centre">Centre</button>
 
-  <div id="pedals">
-    <div id="gears"><button data-g="1" id="g-d">D</button><button data-g="-1" id="g-r">R</button></div>
-    <div class="pedal" id="brake"><span>Brake</span></div>
-    <div class="pedal" id="go"><i id="fill"></i><svg viewBox="0 0 24 24"><path d="M12 19V5M5.500 11.500L12 5l6.500 6.500"/></svg><span>Go</span></div>
+  <div id="lever" role="slider" aria-label="Drive: up is forward, centre is stop, down is reverse" aria-orientation="vertical" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+    <div class="lv" id="lv-f"><svg viewBox="0 0 24 24"><path d="M5.500 14.500L12 8l6.500 6.500"/></svg><span>Forward</span></div>
+    <div class="lv" id="lv-r"><span>Reverse</span><svg viewBox="0 0 24 24"><path d="M5.500 9.500L12 16l6.500-6.500"/></svg></div>
+    <i id="fill"></i><b id="knob"></b>
   </div>
 </div>
 
