@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Trailer Master</title>
+<meta name="description" content="Learn to reverse a trailer: real hitch physics, working mirrors, sixty parking jobs.">
+<meta name="theme-color" content="#14181c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trailer Master">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>/*CSS*/</style>
+</head>
+<body data-screen="loading">
+<canvas id="gl"></canvas>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4v4.5h4.5"/></symbol>
+  <symbol id="i-path" viewBox="0 0 24 24"><path d="M6 21c0-7 9-7 9-14M10 21c0-5 9-7 9-14"/><path d="M12 7l5-5 5 5"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-look" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.4"/><path d="M12 8v7M12 10l-4 3M12 10l4 3M12 15l-3 6M12 15l3 6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-mirror" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="13" rx="4"/><path d="M17 12h4M7 14l5-5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.900 3.200 1.200-6.500L2.500 9.500l6.600-.9z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></symbol>
+  <symbol id="i-rig" viewBox="0 0 64 40"><rect x="1" y="3" width="33" height="25" rx="3"/><path d="M34 27h8M42 27V17l5-9h9l5 9 2 2v8z"/><circle cx="17" cy="31" r="5.500"/><circle cx="54" cy="31" r="4.500"/></symbol>
+</defs></svg>
+
+<!-- in-game HUD -->
+<div id="hud">
+  <div id="bar">
+    <button class="ib" id="b-pause" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+    <button class="ib" id="b-restart" aria-label="Restart level"><svg><use href="#i-restart"/></svg></button>
+    <div id="stat"><b id="time">0:00</b><span id="marks">Clean</span></div>
+    <button class="ib" id="b-guide" aria-label="Predicted path"><svg><use href="#i-path"/></svg></button>
+    <button class="ib" id="b-cam" aria-label="Camera"><svg><use id="cam-ico" href="#i-cam"/></svg></button>
+  </div>
+  <div id="coach" role="status"><p id="coach-t"></p><button id="coach-ok">Got it</button></div>
+  <div id="hold"><i></i><span>Hold still</span></div>
+  <div id="peek">Out of the car, having a look</div>
+
+  <div id="gauge" aria-hidden="true">
+    <svg viewBox="-70 -26 140 96">
+      <g id="arcs" fill="none" stroke-width="7"></g>
+      <rect x="-9" y="-24" width="18" height="24" rx="4" class="gc"/>
+      <g id="needle"><path d="M0 0v13" class="gb"/><rect x="-8.500" y="12" width="17" height="33" rx="2.500" class="gt"/></g>
+      <circle r="3.200" class="gh"/>
+    </svg>
+  </div>
+
+  <div id="steer" aria-label="Steering wheel">
+    <svg id="wheel" viewBox="-100 -100 200 200">
+      <circle r="84" class="w-rim"/><circle r="84" class="w-in"/>
+      <path class="w-sp" d="M-76-6Q-40-16-24-16H24Q40-16 76-6V12Q40 14 24 22L12 76H-12L-24 22Q-40 14-76 12Z"/>
+      <circle r="21" class="w-hub"/><path d="M0-96v24" class="w-top"/>
+    </svg>
+    <div class="turn l"></div><div class="turn r"></div>
+  </div>
+  <button id="centre">Centre</button>
+
+  <div id="pedals">
+    <div id="gears"><button data-g="1" id="g-d">D</button><button data-g="-1" id="g-r">R</button></div>
+    <div class="pedal" id="brake"><span>Brake</span></div>
+    <div class="pedal" id="go"><i id="fill"></i><svg viewBox="0 0 24 24"><path d="M12 19V5M5.500 11.500L12 5l6.500 6.500"/></svg><span>Go</span></div>
+  </div>
+</div>
+
+<div id="fade"></div>
+<div id="load"><b>Trailer Master</b><span><i></i></span></div>
+
+<!-- menus -->
+<section id="s-home" class="screen">
+  <div class="home">
+    <h1><span>Trailer</span> <span>Master</span></h1>
+    <p class="lead">Reverse it. Straighten it. Park it.</p>
+    <div class="col">
+      <button class="cta" id="h-play">Start the lesson</button>
+      <div class="row"><button class="btn" id="h-levels">Levels</button><button class="btn" id="h-yard">Practice yard</button><button class="btn sq" id="h-set" aria-label="Settings"><svg><use href="#i-gear"/></svg></button></div>
+      <button class="link" id="h-install" hidden>Install on this device</button>
+    </div>
+  </div>
+</section>
+
+<section id="s-levels" class="screen solid">
+  <header><button class="ib" data-home aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>Levels</h2><div id="total"></div></header>
+  <div id="tabs" role="tablist"></div><p class="sub" id="note"></p><div id="grid"></div>
+</section>
+
+<section id="s-yard" class="screen solid">
+  <header><button class="ib" data-home aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>Practice yard</h2></header>
+  <p class="sub">No clock, no score. Pick a trailer and feel how its length and hitch change everything.</p>
+  <div id="rigs"></div>
+</section>
+
+<section id="s-pause" class="screen veil"><div class="sign">
+  <h2 id="p-name">Paused</h2><p id="p-brief"></p>
+  <div class="col"><button class="cta" id="p-go">Keep driving</button>
+  <div class="row"><button class="btn" id="p-restart">Restart level</button><button class="btn" id="p-levels">Levels</button><button class="btn sq" id="p-set" aria-label="Settings"><svg><use href="#i-gear"/></svg></button></div></div>
+</div></section>
+
+<section id="s-result" class="screen veil"><div class="sign res">
+  <div><div id="r-stars"></div><h2 id="r-title"></h2><p id="r-tip"></p></div>
+  <div><dl id="r-rows"></dl>
+  <div class="col"><button class="cta" id="r-next">Next level</button>
+  <div class="row"><button class="btn" id="r-again">Restart level</button><button class="btn" id="r-levels">Levels</button></div></div></div>
+</div></section>
+
+<section id="s-set" class="screen veil"><div class="sign">
+  <h2>Settings</h2><div id="opts"></div>
+  <div class="row"><button class="cta" id="set-ok">Done</button><button class="btn" id="set-reset">Reset progress</button></div>
+</div></section>
+
+<div id="rotate"><svg><use href="#i-rig"/></svg><p>Turn your phone sideways</p><small>Trailer Master is played in landscape.</small></div>
+<script>/*JS*/</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "trailer-master",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node serve.mjs",
+    "pars": "node test/solve.mjs all && node test/solve.mjs merge 1",
+    "test": "node test/physics.test.mjs && node test/solve.mjs all"
+  },
+  "devDependencies": {
+    "@fontsource/overpass": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}
